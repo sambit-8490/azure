@@ -1,0 +1,268 @@
+Static Website Hosting in Azure Blob Storage
+
+=-==============================================
+
+Create a Storage Account
+
+Search “Storage Accounts” → click Create.
+
+Fill in:
+
+Subscription: Free or Paid
+
+Resource Group: Create or select existing
+
+Storage account name: e.g., mywebsitestorage
+
+Region: Choose closest (like East US / Central India)
+
+Performance: Standard
+
+Redundancy: LRS (Locally redundant)
+
+Click Review + Create → then Create.
+
+===Step 2:====
+Enable Static Website Hosting
+
+Open your new Storage Account.
+
+On the left menu, click Static website (under Data management section).
+
+Click Enable.
+
+Set:
+
+Index document name: index.html
+
+Error document path: error.html
+
+Click Save 
+===Step 3:====
+Upload Your Website Files
+
+In the same Storage Account → click Containers.
+
+Open the $web container (automatically created for static sites).
+
+Click Upload, then choose your files (index.html, style.css, images/, etc.).
+
+Once uploaded → visit the Primary endpoint URL in your browser
+
+
+
+
+=================================================================================================================================
+Copy files from your Azure VM → to your storage container test-01 inside nove01bucket
+Step 1 — Install AzCopy ----------
+wget https://aka.ms/downloadazcopy-v10-linux
+tar -xvf downloadazcopy-v10-linux
+sudo cp azcopy_linux_amd64_*/azcopy /usr/local/bin/
+
+Step 2 — Login to Azure
+azcopy login (It will give you a URL and a code (like https://microsoft.com/devicelogin + a code).
+👉 Open the URL in your browser, enter the code, and sign in with your Azure account.
+
+Once logged in successfully, you’ll see a message like:)
+
+Step 3 — Copy your file into the container
+azcopy copy "/home/azureuser/test.txt" "https://nove01bucket.blob.core.windows.net/test-01/test.txt" --recursive=false
+
+==or/===
+azcopy copy "/home/azureuser/test.txt" "https://nove01bucket.blob.core.windows.net/test-01/test.txt" --recursive=false --from-to=LocalBlob
+
+Option 2 — Use a SAS Token (✅ easiest & no login needed)
+🔹 Step 1: Generate a SAS token
+
+From the Azure Portal:
+
+Go to your Storage Account → Shared access signature (left menu).
+
+Under Allowed services, tick Blob.
+
+Under Allowed resource types, tick Container and Object.
+
+Under Allowed permissions, tick Read, Write, and Create.
+
+Set a valid expiry date/time.
+
+Click Generate SAS token and URL.
+
+*** Step 2: Use the SAS token in AzCopy command
+==========VM TO BUCKET COMMANDS ===========
+
+vm copy into bucket :- azcopy copy "/home/azureuser/alpha.txt" "https://nove01bucket.blob.core.windows.net/test-01/alpha.txt?<your_sas_token>"
+
+====like=== azcopy copy "/home/azureuser/alpha.txt" "https://nove01bucket.blob.core.windows.net/test-01/alpha.txt?sv=2024-11-04&ss=bfqt&srt=sco&sp=rwdlacupiytfx&se=2025-11-02T19:23:00Z&st=2025-11-02T11:08:00Z&spr=https&sig=qzIPz1ZOcqi2y3N5qTdz9n2Hk%2Fzf9BiKqu%2F%2FbyGCMn0%3D"
+
+Upload all files in a bucket folder:- azcopy copy "/home/azureuser/foldername" "https://<storage-account>.blob.core.windows.net/<container>?<SAS_TOKEN>" --recursive
+Sync local folder with blob container:- azcopy sync "/home/azureuser/website" "https://<storage-account>.blob.core.windows.net/<container>?<SAS_TOKEN>" --recursive
+
+
+============BUCKET TO VM COMMNADS ====================
+
+bucket file into vm :- azcopy copy "https://nove01bucket.blob.core.windows.net/test-01/reservation.html?sv=2024-11-04&ss=bfqt&srt=sco&sp=rwdlacupiytfx&se=2025-11-02T19:23:00Z&st=2025-11-02T11:08:00Z&spr=https&sig=qzIPz1ZOcqi2y3N5qTdz9n2Hk%2Fzf9BiKqu%2F%2FbyGCMn0%3D" "/home/azureuser/reservation.html"
+
+Download bucket entire container to VM: azcopy copy "https://<storage-account>.blob.core.windows.net/<container>?<SAS_TOKEN>" "/home/azureuser/downloads" --recursive
+List files in container/bucket:- azcopy list "https://<storage-account>.blob.core.windows.net/<container>?<SAS_TOKEN>"
+Delete single file inside bucket:- azcopy remove "https://<storage-account>.blob.core.windows.net/<container>/alpha.txt?<SAS_TOKEN>"
+Delete all files (clear container):- azcopy remove "https://<storage-account>.blob.core.windows.net/<container>?<SAS_TOKEN>" --recursive
+To sync from container → VM:- azcopy sync "https://<storage-account>.blob.core.windows.net/<container>?<SAS_TOKEN>" "/home/azureuser/website" --recursive
+
+
+So, in Azure:
+
+If you want to create the same thing as AWS Application Load Balancer,
+✅ You should create an Azure Application Gateway instead of a basic Load Balancer.
+
+Step 2: Create Application Gateway
+
+Go to Azure Portal → search Application Gateway
+
+Click + Create
+
+Basics:
+
+Resource group → your existing one
+
+Name → myAppGateway
+
+Region → same as VM
+
+Tier → Standard v2
+
+Enable autoscaling → optional
+
+Min/Max instances → 1–2 for test
+
+When you reach “Configure virtual network”:
+
+Instead of leaving it as
+
+(new) demo-VN
+
+
+click “Select existing”.
+
+Choose:
+
+Virtual network: vnet-centralindia
+
+Under Subnet, click Manage subnet configuration and:
+
+Add a new subnet specifically for the Application Gateway.
+(App Gateway can’t share the same subnet as the VM.)
+
+Example:
+
+Name: agw-subnet
+Address range: 10.0.2.0/24
+
+
+Save and go back to the wizard.
+
+Select this new subnet (agw-subnet).
+
+STEP-3
+Frontend Configuration
+
+Choose Frontend IP type: Public
+
+Click Add new → name it something like demoFrontendIP
+
+Click OK
+
+STEP-3
+Backend Pool Configuration
+
+Name: demobackend
+
+Add target:
+
+Target type: Virtual machine
+
+Virtual machine: nginx-nov01
+
+Network interface: auto-selects
+
+Click Add
+
+STEP-4
+Routing Rule Configuration
+
+Click Add a rule
+
+Listener tab:
+
+Name: httpListener
+
+Frontend IP: Public
+
+Protocol: HTTP
+
+Port: 80
+
+Click Add
+
+Backend target tab:
+
+Choose your backend pool: demobackend
+
+Choose backend settings: create new (httpSetting, port 80)
+
+Click Add
+Click Next → Review + Create
+Wait a few minutes — once deployed, you’ll get a Public IP address for the Application Gateway.
+
+================================ NOTE FOR AZURE Azure Application Gateway / Load Balancer ==============================================
+
+In Azure, when you create an Application Gateway or Load Balancer,
+you must explicitly associate a frontend IP configuration.
+
+You choose whether this frontend IP is:
+
+Public → for internet-facing traffic
+
+Private → for internal load balancing only
+
+So Azure asks you to create or attach a public IP resource to your gateway.
+
+✅ In Azure:
+
+The public IP belongs to the Application Gateway, not to the VM.
+
+Your VM’s own public IP is separate — it’s not used by the gateway.
+
+===================================================================================
+================ ADD ONE MORE VM INTO ALB ===============
+now you’re adding a second NGINX VM and want to attach it to the backend pool of the Application Gateway.
+
+STEP-1
+Create Second NGINX VM
+When you create your 2nd VM:
+Use the same Virtual Network (VNet) as your existing one (vnet-centralindia).
+Place it in the same subnet or another subnet within that same VNet.
+OS: Ubuntu (same version)
+
+Step 2. Add VM to Application Gateway Backend Pool
+Go to Azure Portal → Application Gateway → Backend pools
+Click + Add or edit your existing backend pool (e.g., myBackendPool)
+Under Backend targets, click Add a target
+Target type: select Virtual Machine
+Select:
+The new VM name (your second NGINX server)
+The corresponding Network Interface (NIC)
+Click Add
+Save your backend pool configuration.
+
+Step 3. Verify Backend Health
+
+Go to Application Gateway → Backend health
+
+Wait a few minutes — it should show both VMs with status Healthy ✅
+(If it shows Unhealthy, check that NGINX is running and port 80 is open in the VM’s NSG.)
+
+
+
+
+
